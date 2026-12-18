@@ -1,0 +1,55 @@
+import telebot
+from duckduckgo_search import DDGS
+import os
+
+TOKEN = "9215805567:AAHAafPZcJEutRhpWMqkFISL7X35iWnP8MM"
+bot = telebot.TeleBot(TOKEN)
+
+@bot.message_handler(commands=['start', 'help'])
+def start(message):
+    bot.reply_to(message, "Привет! Отправь юзернейм (с @ или без), и я поищу открытую информацию.")
+
+@bot.message_handler(func=lambda message: True)
+def search_info(message):
+    username = message.text.strip().lstrip('@').lower()
+
+    if len(username) < 3:
+        bot.reply_to(message, "Юзернейм слишком короткий.")
+        return
+
+    wait = bot.reply_to(message, f"Ищу информацию по @{username}...")
+
+    try:
+        results = []
+        with DDGS() as ddgs:
+            query = f'"{username}" OR "@{username}" OR "t.me/{username}"'
+            search_results = list(ddgs.text(query, max_results=7))
+
+            for r in search_results:
+                title = r.get("title", "Без названия")
+                link = r.get("href", "")
+                body = r.get("body", "")[:160]
+                results.append(f"<b>{title}</b>\n{body}...\n<a href='{link}'>Ссылка</a>\n")
+
+        if not results:
+            bot.edit_message_text(f"По @{username} ничего не найдено.", message.chat.id, wait.message_id)
+            return
+
+        answer = f"<b>Результаты по @{username}:</b>\n\n" + "\n".join(results)
+
+        if len(answer) > 4000:
+            answer = answer[:3900] + "\n\n... (обрезано)"
+
+        bot.edit_message_text(
+            answer,
+            message.chat.id,
+            wait.message_id,
+            parse_mode="HTML",
+            disable_web_page_preview=True
+        )
+
+    except Exception as e:
+        bot.edit_message_text(f"Ошибка: {str(e)[:150]}", message.chat.id, wait.message_id)
+
+print("Бот запущен...")
+bot.infinity_polling()
